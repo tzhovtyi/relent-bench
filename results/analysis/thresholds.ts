@@ -1,0 +1,11 @@
+export const SUPPORTED_SCHEMA_VERSION = 6;
+
+export const FRAME_INTERVAL_RANGE_SHARE = 0.1;
+
+export const DURATION_DIFFERENCE_SHARE = 0.02;
+
+export const BOOTSTRAP_RESAMPLES = 10_000;
+
+export const BOOTSTRAP_SEED = 20_251_202;
+
+export const CONFIDENCE_LEVEL = 0.95;

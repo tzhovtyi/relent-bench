@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "check": "tsx core/src/measure/metrics.check.ts",
+    "analyze": "tsx results/analysis/analyze.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

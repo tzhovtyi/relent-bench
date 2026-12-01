@@ -1,13 +1,9 @@
 import { defineConfig } from 'vite';
-import { fileURLToPath } from 'node:url';
+import { protocolStore } from './protocol-store';
 
 export default defineConfig({
   root: 'core',
-  resolve: {
-    alias: {
-      '@core': fileURLToPath(new URL('./core/src', import.meta.url)),
-    },
-  },
+  plugins: [protocolStore()],
   server: { port: 4173 },
   preview: { port: 4173 },
   build: {

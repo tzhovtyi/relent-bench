@@ -14,9 +14,6 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "paths": {
-      "@core/*": ["./core/src/*"]
-    }
   },
-  "include": ["core/src", "results/analysis", "vite.config.ts"]
+  "include": ["core/src", "results/analysis", "vite.config.ts", "protocol-store.ts"]
 }

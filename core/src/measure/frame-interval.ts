@@ -3,14 +3,12 @@ import { frameIntervals, quantile } from "./metrics";
 
 const FRAME_SAMPLES = 60;
 
-export async function probeFrameInterval(
-  samples = FRAME_SAMPLES,
-): Promise<FrameIntervalProbe> {
+export async function probeFrameInterval(): Promise<FrameIntervalProbe> {
   const frameTimestamps: number[] = [];
   await new Promise<void>((resolve) => {
     const tick = (): void => {
       frameTimestamps.push(performance.now());
-      if (frameTimestamps.length > samples) resolve();
+      if (frameTimestamps.length > FRAME_SAMPLES) resolve();
       else requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);

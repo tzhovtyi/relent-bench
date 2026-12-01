@@ -8,7 +8,7 @@ import { findScenario } from "../scenarios";
 import { mulberry32, shuffle } from "../determinism/random";
 import { runBaselineBlock, runScenarioBlock } from "./block";
 
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 function orderBlocksForProtocol(blocks: Block[], config: RunConfig): Block[] {
   const level = (block: Block): Level =>
@@ -24,7 +24,7 @@ function orderBlocksForProtocol(blocks: Block[], config: RunConfig): Block[] {
   );
 }
 
-export const defaultConfig: RunConfig = {
+export const defaultConfig: Omit<RunConfig, "runLabel"> = {
   scenarioIds: [
     ScenarioId.S1,
     ScenarioId.S2,

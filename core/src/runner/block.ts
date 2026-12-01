@@ -10,12 +10,25 @@ import type {
 } from "../types";
 import { startLoad } from "../load/background";
 import { nextFrames, recordFrames } from "../measure/frames";
-import { bracket, frameMetrics } from "../measure/metrics";
+import { bracket, frameMetrics, quantile } from "../measure/metrics";
 
 const WARMUP_REPEATS = 2;
 const RECORDED_REPEATS = 9;
 const BASELINE_REPEAT_MS = 1000;
 const SETTLE_FRAMES = 2;
+
+function medianRepeat(repeats: RepeatMetrics[]): RepeatMetrics {
+  const median = (read: (repeat: RepeatMetrics) => number): number =>
+    quantile(repeats.map(read), 0.5);
+  return {
+    durationMs: median((repeat) => repeat.durationMs),
+    maxBlockingMs: median((repeat) => repeat.maxBlockingMs),
+    totalBlockingMs: median((repeat) => repeat.totalBlockingMs),
+    framesRendered: median((repeat) => repeat.framesRendered),
+    framesSkipped: median((repeat) => repeat.framesSkipped),
+    framesExpected: median((repeat) => repeat.framesExpected),
+  };
+}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -59,6 +72,7 @@ export async function runBaselineBlock(
   return {
     kind: BlockKind.Baseline,
     scenarioId: scenario.id,
+    medians: medianRepeat(repeats),
     repeats,
   };
 }
@@ -115,6 +129,7 @@ export async function runScenarioBlock(
     level: executor.level,
     volume: scenario.volume,
     parameters: scenario.parameters,
+    medians: medianRepeat(repeats),
     repeats,
   };
 }

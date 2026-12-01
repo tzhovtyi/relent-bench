@@ -57,6 +57,7 @@ export type AnyScenario = Scenario<any, any>;
 export type AnyExecutor = Executor<any>;
 
 export interface RunConfig {
+  runLabel: string;
   scenarioIds: ScenarioId[];
   executorIds: string[];
   inputSeed: number;
@@ -100,6 +101,7 @@ export enum BlockKind {
 export interface BaselineBlock {
   kind: BlockKind.Baseline;
   scenarioId: ScenarioId;
+  medians: RepeatMetrics;
   repeats: BaselineRepeat[];
 }
 
@@ -110,6 +112,7 @@ export interface ScenarioBlock {
   level: ScenarioLevel;
   volume: number;
   parameters: Record<string, number>;
+  medians: RepeatMetrics;
   repeats: ScenarioRepeat[];
 }
 

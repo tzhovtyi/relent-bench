@@ -3,7 +3,7 @@ import { busyLoop } from "./background";
 
 export const TARGET_FRAME_SHARE = 0.3;
 
-const TOLERANCE = 0.1;
+export const CALIBRATION_TOLERANCE = 0.1;
 const ATTEMPTS = 12;
 const INITIAL_ITERATIONS = 10_000;
 const MIN_STEP_SCALE = 0.2;
@@ -22,7 +22,7 @@ function timeBusyLoop(iterations: number): number {
 export function calibrateLoad(frameIntervalMs: number): Calibration {
   const targetMs = TARGET_FRAME_SHARE * frameIntervalMs;
   const withinTolerance = (measuredMs: number): boolean =>
-    Math.abs(measuredMs - targetMs) <= TOLERANCE * targetMs;
+    Math.abs(measuredMs - targetMs) <= CALIBRATION_TOLERANCE * targetMs;
 
   let iterations = INITIAL_ITERATIONS;
   timeBusyLoop(iterations);
