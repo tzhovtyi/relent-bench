@@ -1,4 +1,4 @@
-import { BlockKind, Form } from '../types';
+import { BlockKind, Form } from "../types";
 import type {
   AnyExecutor,
   AnyScenario,
@@ -7,14 +7,14 @@ import type {
   RepeatMetrics,
   ScenarioBlock,
   ScenarioRepeat,
-} from '../types';
-import { startLoad } from '../load/background';
-import { nextFrames, recordFrames } from '../measure/frames';
-import { bracket, frameMetrics } from '../measure/metrics';
+} from "../types";
+import { startLoad } from "../load/background";
+import { nextFrames, recordFrames } from "../measure/frames";
+import { bracket, frameMetrics } from "../measure/metrics";
 
-export const WARMUP_REPEATS = 2;
-export const RECORDED_REPEATS = 9;
-export const BASELINE_REPEAT_MS = 1000;
+const WARMUP_REPEATS = 2;
+const RECORDED_REPEATS = 9;
+const BASELINE_REPEAT_MS = 1000;
 const SETTLE_FRAMES = 2;
 
 function sleep(ms: number): Promise<void> {
@@ -56,7 +56,11 @@ export async function runBaselineBlock(
     );
     repeats.push(repeat);
   }
-  return { kind: BlockKind.Baseline, scenarioId: scenario.id, repeats };
+  return {
+    kind: BlockKind.Baseline,
+    scenarioId: scenario.id,
+    repeats,
+  };
 }
 
 async function runScenarioRepeat(
@@ -68,8 +72,10 @@ async function runScenarioRepeat(
 ): Promise<ScenarioRepeat> {
   const input = scenario.makeInput(seed, scenario.volume);
   const implementation = scenario.forms[executor.form as Form];
-  const { repeat, result } = await measureWhile(iterations, frameIntervalMs, () =>
-    executor.run(implementation, input),
+  const { repeat, result } = await measureWhile(
+    iterations,
+    frameIntervalMs,
+    () => executor.run(implementation, input),
   );
   return { ...repeat, hash: scenario.hash(result) };
 }
@@ -82,11 +88,25 @@ export async function runScenarioBlock(
   frameIntervalMs: number,
 ): Promise<ScenarioBlock> {
   for (let i = 0; i < WARMUP_REPEATS; i += 1) {
-    await runScenarioRepeat(scenario, executor, seed, iterations, frameIntervalMs);
+    await runScenarioRepeat(
+      scenario,
+      executor,
+      seed,
+      iterations,
+      frameIntervalMs,
+    );
   }
   const repeats: ScenarioRepeat[] = [];
   for (let i = 0; i < RECORDED_REPEATS; i += 1) {
-    repeats.push(await runScenarioRepeat(scenario, executor, seed, iterations, frameIntervalMs));
+    repeats.push(
+      await runScenarioRepeat(
+        scenario,
+        executor,
+        seed,
+        iterations,
+        frameIntervalMs,
+      ),
+    );
   }
   return {
     kind: BlockKind.Scenario,
@@ -94,6 +114,7 @@ export async function runScenarioBlock(
     executorId: executor.id,
     level: executor.level,
     volume: scenario.volume,
+    parameters: scenario.parameters,
     repeats,
   };
 }

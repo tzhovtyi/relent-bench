@@ -1,25 +1,27 @@
 import { Form, Level } from '../types';
 import type { Executor } from '../types';
 
-const POINTS_PER_CHUNK = 20_000;
+const STEPS_PER_CHUNK = 20_000;
+
+function nextMacrotask(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
 
 export const manualChunked: Executor<Form.Generator> = {
-  id: `manual-chunked-${POINTS_PER_CHUNK}`,
+  id: `manual-chunked-${STEPS_PER_CHUNK}`,
   level: Level.ManualChunked,
   form: Form.Generator,
-  run: (implementation, input) =>
-    new Promise((resolve) => {
-      const iterator = implementation(input);
-      const runChunk = (): void => {
-        for (let i = 0; i < POINTS_PER_CHUNK; i += 1) {
-          const step = iterator.next();
-          if (step.done) {
-            resolve(step.value);
-            return;
-          }
-        }
-        setTimeout(runChunk, 0);
-      };
-      setTimeout(runChunk, 0);
-    }),
+  run: async (implementation, input) => {
+    const iterator = implementation(input);
+    for (;;) {
+      await nextMacrotask();
+      for (let index = 0; index < STEPS_PER_CHUNK; index += 1) {
+        const step = iterator.next();
+        if (step.done) return step.value;
+        if (step.value !== undefined) await step.value;
+      }
+    }
+  },
 };

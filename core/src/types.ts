@@ -3,9 +3,11 @@ export enum Form {
   Generator = 'generator',
 }
 
+export type ExternalWait = Promise<void> | undefined;
+
 export interface ScenarioForms<Input, Result> {
-  [Form.Plain]: (input: Input) => Result;
-  [Form.Generator]: (input: Input) => Generator<void, Result, void>;
+  [Form.Plain]: (input: Input) => Result | Promise<Result>;
+  [Form.Generator]: (input: Input) => Generator<ExternalWait, Result, void>;
 }
 
 export type Implementation<CodeForm extends Form, Input, Result> = ScenarioForms<
@@ -14,12 +16,17 @@ export type Implementation<CodeForm extends Form, Input, Result> = ScenarioForms
 >[CodeForm];
 
 export enum ScenarioId {
+  S1 = 'S1',
   S2 = 'S2',
+  S3 = 'S3',
+  S4 = 'S4',
+  S5 = 'S5',
 }
 
 export interface Scenario<Input, Result> {
   id: ScenarioId;
   volume: number;
+  parameters: Record<string, number>;
   makeInput(seed: number, volume: number): Input;
   hash(result: Result): string;
   forms: ScenarioForms<Input, Result>;
@@ -102,6 +109,7 @@ export interface ScenarioBlock {
   executorId: string;
   level: ScenarioLevel;
   volume: number;
+  parameters: Record<string, number>;
   repeats: ScenarioRepeat[];
 }
 

@@ -8,40 +8,30 @@ import { findScenario } from "../scenarios";
 import { mulberry32, shuffle } from "../determinism/random";
 import { runBaselineBlock, runScenarioBlock } from "./block";
 
-const SCHEMA_VERSION = 4;
-
-interface ProtocolRank {
-  scenarioPosition: number;
-  level: Level;
-  executorPosition: number;
-}
-
-function rankInProtocol(block: Block, config: RunConfig): ProtocolRank {
-  const scenarioPosition = config.scenarioIds.indexOf(block.scenarioId);
-  if (block.kind === BlockKind.Baseline) {
-    return { scenarioPosition, level: Level.Baseline, executorPosition: 0 };
-  }
-  return {
-    scenarioPosition,
-    level: block.level,
-    executorPosition: config.executorIds.indexOf(block.executorId),
-  };
-}
+const SCHEMA_VERSION = 5;
 
 function orderBlocksForProtocol(blocks: Block[], config: RunConfig): Block[] {
-  return [...blocks].sort((left, right) => {
-    const leftRank = rankInProtocol(left, config);
-    const rightRank = rankInProtocol(right, config);
-    return (
-      leftRank.scenarioPosition - rightRank.scenarioPosition ||
-      leftRank.level - rightRank.level ||
-      leftRank.executorPosition - rightRank.executorPosition
-    );
-  });
+  const level = (block: Block): Level =>
+    block.kind === BlockKind.Baseline ? Level.Baseline : block.level;
+  const executorPosition = (block: Block): number =>
+    block.kind === BlockKind.Baseline ? 0 : config.executorIds.indexOf(block.executorId);
+  return [...blocks].sort(
+    (left, right) =>
+      config.scenarioIds.indexOf(left.scenarioId) -
+        config.scenarioIds.indexOf(right.scenarioId) ||
+      level(left) - level(right) ||
+      executorPosition(left) - executorPosition(right),
+  );
 }
 
 export const defaultConfig: RunConfig = {
-  scenarioIds: [ScenarioId.S2],
+  scenarioIds: [
+    ScenarioId.S1,
+    ScenarioId.S2,
+    ScenarioId.S3,
+    ScenarioId.S4,
+    ScenarioId.S5,
+  ],
   executorIds: executors.map((executor) => executor.id),
   inputSeed: 1,
   orderSeed: 2,

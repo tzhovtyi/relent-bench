@@ -28,6 +28,7 @@ function budgetedExecutor(
         for (let index = 0; index < STEPS_PER_CLOCK_READ; index += 1) {
           const step = iterator.next();
           if (step.done) return step.value;
+          if (step.value !== undefined) await step.value;
         }
         if (performance.now() >= deadline) {
           await yieldToMain();
