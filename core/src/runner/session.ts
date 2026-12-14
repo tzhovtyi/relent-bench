@@ -1,5 +1,4 @@
 import type { Block, BlockSpec, Environment } from '../types';
-import { calibrateLoad } from '../load/calibrate';
 import { probeFrameInterval } from '../measure/frame-interval';
 import { findExecutor } from '../executors';
 import { schedulerYieldAvailable } from '../executors/scheduler';
@@ -16,8 +15,7 @@ declare global {
 }
 
 export async function runOneBlock(spec: BlockSpec): Promise<Block> {
-  const frameInterval = await probeFrameInterval();
-  const conditions = { frameInterval, calibration: calibrateLoad(frameInterval.medianMs) };
+  const conditions = { frameInterval: await probeFrameInterval() };
   const scenario = findScenario(spec.scenarioId);
   return spec.executorId === BASELINE_ID
     ? runBaselineBlock(scenario, conditions)

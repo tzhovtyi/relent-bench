@@ -39,14 +39,8 @@ export interface FrameIntervalProbe {
   interquartileRangeMs: number;
 }
 
-export interface Calibration {
-  iterations: number;
-  measuredFrameShare: number;
-}
-
 export interface BlockConditions {
   frameInterval: FrameIntervalProbe;
-  calibration: Calibration;
 }
 
 export interface FrameMetrics {

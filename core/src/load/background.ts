@@ -1,20 +1,16 @@
-export function busyLoop(iterations: number): number {
-  let accumulator = 0;
-  for (let i = 0; i < iterations; i += 1) accumulator = (accumulator + i) | 0;
-  return accumulator;
-}
+export const LOAD_FRAME_SHARE = 0.3;
 
-export function startLoad(iterations: number): () => number {
-  let sink = 0;
+export function startLoad(frameIntervalMs: number): () => void {
+  const loadMs = LOAD_FRAME_SHARE * frameIntervalMs;
   let active = true;
   const tick = (): void => {
     if (!active) return;
-    sink = (sink + busyLoop(iterations)) | 0;
+    const deadline = performance.now() + loadMs;
+    while (performance.now() < deadline);
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
   return () => {
     active = false;
-    return sink;
   };
 }

@@ -17,7 +17,7 @@ async function measureWhile<Result>(
   action: () => Promise<Result>,
 ): Promise<{ repeat: Repeat; result: Result }> {
   const stopFrames = recordFrames();
-  const stopLoad = startLoad(conditions.calibration.iterations);
+  const stopLoad = startLoad(conditions.frameInterval.medianMs);
   await nextFrames(SETTLE_FRAMES);
   const start = performance.now();
   const result = await action();

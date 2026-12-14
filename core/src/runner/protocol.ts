@@ -4,7 +4,7 @@ import { scenarios } from '../scenarios';
 import { mulberry32, shuffle } from '../determinism/random';
 import { BASELINE_ID } from './block';
 
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 export const defaultConfig: Omit<RunConfig, 'runLabel'> = {
   scenarioIds: scenarios.map((scenario) => scenario.id),
