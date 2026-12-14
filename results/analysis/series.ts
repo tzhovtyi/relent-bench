@@ -2,7 +2,8 @@ import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import type { Protocol } from '../../core/src/types';
 import { SCHEMA_VERSION } from '../../core/src/runner/protocol';
-import { FRAME_INTERVAL_RANGE_SHARE } from './thresholds';
+
+const FRAME_INTERVAL_RANGE_SHARE = 0.1;
 
 export function browserSignature(userAgent: string): string {
   return userAgent.replace(/(\d+)\.[\d.]+/g, '$1');

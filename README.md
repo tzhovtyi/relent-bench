@@ -55,9 +55,9 @@ sanity check, not as the analysis of the run.
 
 The protocol is a JSON document that holds the following metrics for every
 repeat, and, next to the repeats of every block, their median under `medians`.
-The frame interval and the load calibration sit in every block rather than once
-per protocol, because under the driver each block runs on a freshly loaded page
-and both numbers are measured on that page.
+The frame interval sits in every block rather than once per protocol, because
+under the driver each block runs on a freshly loaded page and the interval is
+measured on that page.
 
 ```ts
 interface FrameMetrics {
@@ -115,22 +115,19 @@ Each repeat is then measured against this `T`. The relevant code is
    within the gap and were not rendered. `framesExpected` equals
    `framesRendered + framesSkipped` by construction.
 
-The background load is calibrated against the same `T` before every block.
-`calibrateLoad` searches upward from 10 000 iterations in 5 % steps for the
-smallest count whose timing reaches 30 % of `T`, and throws rather than returning
-an approximation when it overshoots the tolerance or exhausts its steps. It
-searches upward instead of stepping by the measured ratio because `busyLoop`
-becomes about twelve times faster after its first call: a search that converges
-in two or three samples measures the interpreted loop and picks a count that then
-occupies 3.6 % of a frame rather than 30 %, which is what the earlier
-ratio-driven search did. Measured directly in the load handler, the count the old
-search chose took 0.1-0.3 ms per frame against the 2.6 ms it was calibrated to,
-and the count the upward search chooses takes 2.4-2.6 ms.
+The background load occupies 30 % of the same `T` on every frame: its handler
+polls the clock until that much time has passed since the handler started. The
+share is fixed by time rather than by an iteration count because on a CPU with
+performance and efficiency cores the cost of an iteration jumps 1.5-25 times
+between neighbouring samples, so no calibrated count reproduces 30 % from one
+block to the next. Measured in Chromium, the load leaves exactly 70 % of the main
+thread to other tasks.
 
-The protocol stores these values without further processing. Neither subtraction
-of the background load measured at level 0 nor normalisation against the
-`reference` level is applied here; both belong to `results/analysis/`, so that a
-change of formula does not require the matrix to be run again.
+The protocol stores these values without further processing. `npm run analyze --
+results/raw/<label>` reads a series and prints one table, executors by scenarios,
+each cell the median `totalBlockingMs / maxBlockingMs / durationMs` over all repeats, and writes
+it to `results/raw/<label>/summary.md`. The background load is not subtracted:
+the `baseline` row shows it for 1 s of run time.
 
 ## How to add your own executor
 
@@ -175,11 +172,6 @@ execution and yields through `scheduler.yield` or `setTimeout`, whereas
 
 ## What's next
 
-- **The load drifts above its target during a block.** With the calibrated count
-  the load handler takes 2.4-2.6 ms on the first frames, matching the 30 % of `T`
-  it was calibrated to, but its median over 120 frames is 3.4 ms, or 41 %. The
-  protocol records the share measured at calibration time, so the drift does not
-  show up in it.
 - **Choice of the load level.**
 - **Input response latency.** The driver does not inject events yet. Until it
   does, the metric cannot be collected, since an event originating in page code
@@ -250,9 +242,9 @@ Chromium прекращает отрисовку окна, в которое, п
 
 Протокол — документ в формате JSON, содержащий следующие метрики по каждому
 повтору, а рядом с повторами каждого блока — их медиану в поле `medians`.
-Интервал кадра и калибровка нагрузки лежат в каждом блоке, а не единожды в
-протоколе: под драйвером каждый блок выполняется на свежезагруженной странице, и
-оба числа измерены именно на ней.
+Интервал кадра лежит в каждом блоке, а не единожды в протоколе: под драйвером
+каждый блок выполняется на свежезагруженной странице, и интервал измерен именно
+на ней.
 
 ```ts
 interface FrameMetrics {
@@ -309,22 +301,19 @@ interface FrameMetrics {
    уложившихся в промежуток и не отрисованных. `framesExpected` по построению
    равно `framesRendered + framesSkipped`.
 
-Фоновая нагрузка калибруется по тому же `T` перед каждым блоком. `calibrateLoad`
-ищет снизу, от 10 000 итераций шагом 5 %, наименьшее число итераций, замер
-которого достигает 30 % от `T`, и бросает ошибку, а не возвращает приближение,
-если допуск превышен или шаги исчерпаны. Поиск ведется снизу, а не шагом по
-измеренному отношению, потому что `busyLoop` после первого вызова становится
-примерно в двенадцать раз быстрее: поиск, сходящийся за два-три замера, замеряет
-интерпретируемый цикл и выбирает число итераций, которое затем занимает 3,6 %
-кадра вместо 30 %, — именно так вел себя прежний поиск по отношению. По прямому
-замеру в обработчике нагрузки число, выбранное прежним поиском, занимало 0,1—0,3
-мс на кадр против 2,6 мс, на которые оно калибровалось, а число, выбираемое
-поиском снизу, занимает 2,4—2,6 мс.
+Фоновая нагрузка занимает 30 % того же `T` в каждом кадре: ее обработчик
+опрашивает часы, пока с его начала не пройдет это время. Доля задается временем,
+а не числом итераций, потому что на процессоре с производительными и
+энергоэффективными ядрами стоимость итерации скачет в 1,5—25 раз между соседними
+замерами, и никакое подобранное число итераций не воспроизводит 30 % от блока к
+блоку. По замеру в Chromium нагрузка оставляет прочим задачам ровно 70 % главного
+потока.
 
-Протокол сохраняет эти значения без дальнейшей обработки. Ни вычитание фоновой
-нагрузки, измеренной на уровне 0, ни нормировка на уровень `reference` здесь не
-выполняются; и то и другое относится к `results/analysis/`, чтобы правка формулы
-не требовала повторного прогона матрицы.
+Протокол сохраняет эти значения без дальнейшей обработки. `npm run analyze --
+results/raw/<метка>` читает серию и печатает одну таблицу «исполнитель ×
+сценарий», в ячейке — медианы `totalBlockingMs / maxBlockingMs / durationMs` по всем повторам,
+и пишет ее в `results/raw/<метка>/summary.md`. Фоновая нагрузка не вычитается:
+строка `baseline` показывает ее за 1 с прогона.
 
 ## Как добавить своего исполнителя
 
@@ -370,11 +359,6 @@ export const myExecutor: Executor<Form.Generator> = {
 
 ## Что дальше
 
-- **Нагрузка уходит выше цели в течение блока.** С выбранным числом итераций
-  обработчик нагрузки занимает 2,4—2,6 мс на первых кадрах, то есть ровно те 30 %
-  от `T`, на которые калибровался, но его медиана по 120 кадрам составляет 3,4 мс,
-  или 41 %. В протокол попадает доля, измеренная в момент калибровки, поэтому
-  этого расхождения в нем не видно.
 - **Выбор уровня нагрузки.**
 - **Задержка реакции на ввод.** Драйвер пока не порождает события. Пока он их не
   порождает, метрика не собирается, так как событие из кода страницы ждет тот же
