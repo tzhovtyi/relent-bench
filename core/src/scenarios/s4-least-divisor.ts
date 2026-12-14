@@ -1,4 +1,3 @@
-import { Form, ScenarioId } from '../types';
 import type { ExternalWait, Scenario } from '../types';
 import { mulberry32 } from '../determinism/random';
 import { checksum32 } from '../determinism/digest';
@@ -7,10 +6,10 @@ const MINIMUM = 2;
 const MAXIMUM = 2 ** 20;
 const VOLUME = 1_500_000;
 
-function makeInput(seed: number, volume: number): number[] {
+function makeInput(seed: number): number[] {
   const random = mulberry32(seed);
-  const values = new Array<number>(volume);
-  for (let index = 0; index < volume; index += 1) {
+  const values = new Array<number>(VOLUME);
+  for (let index = 0; index < VOLUME; index += 1) {
     values[index] = MINIMUM + Math.floor(random() * (MAXIMUM - MINIMUM));
   }
   return values;
@@ -42,13 +41,11 @@ function* generator(values: number[]): Generator<ExternalWait, number[], void> {
 }
 
 export const s4LeastDivisor: Scenario<number[], number[]> = {
-  id: ScenarioId.S4,
+  id: 'S4',
   volume: VOLUME,
   parameters: { minimum: MINIMUM, maximum: MAXIMUM },
   makeInput,
   hash: checksum32,
-  forms: {
-    [Form.Plain]: plain,
-    [Form.Generator]: generator,
-  },
+  plain,
+  generator,
 };

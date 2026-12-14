@@ -1,22 +1,16 @@
-import { Form, Level } from '../types';
+import { Level } from '../types';
 import type { Executor } from '../types';
+import { sleep } from '../sleep';
 
 const STEPS_PER_CHUNK = 20_000;
 
-function nextMacrotask(): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, 0);
-  });
-}
-
-export const manualChunked: Executor<Form.Generator> = {
+export const manualChunked: Executor = {
   id: `manual-chunked-${STEPS_PER_CHUNK}`,
   level: Level.ManualChunked,
-  form: Form.Generator,
-  run: async (implementation, input) => {
-    const iterator = implementation(input);
+  run: async (scenario, input) => {
+    const iterator = scenario.generator(input);
     for (;;) {
-      await nextMacrotask();
+      await sleep(0);
       for (let index = 0; index < STEPS_PER_CHUNK; index += 1) {
         const step = iterator.next();
         if (step.done) return step.value;

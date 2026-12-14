@@ -15,5 +15,5 @@
     "skipLibCheck": true,
     "noEmit": true,
   },
-  "include": ["core/src", "results/analysis", "vite.config.ts", "protocol-store.ts"]
+  "include": ["core/src", "driver", "results/analysis", "vite.config.ts"]
 }

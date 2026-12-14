@@ -2,19 +2,19 @@ import type { FrameMetrics } from '../types';
 
 export function quantile(values: number[], fraction: number): number {
   if (values.length === 0) return Number.NaN;
-  const sorted = [...values].sort((a, b) => a - b);
+  const sorted = [...values].sort((left, right) => left - right);
   const position = (sorted.length - 1) * fraction;
   const lower = Math.floor(position);
   const upper = Math.ceil(position);
   return sorted[lower]! + (sorted[upper]! - sorted[lower]!) * (position - lower);
 }
 
+export function median(values: number[]): number {
+  return quantile(values, 0.5);
+}
+
 export function frameIntervals(frameTimestamps: number[]): number[] {
-  const intervals: number[] = [];
-  for (let i = 1; i < frameTimestamps.length; i += 1) {
-    intervals.push(frameTimestamps[i]! - frameTimestamps[i - 1]!);
-  }
-  return intervals;
+  return frameTimestamps.slice(1).map((timestamp, index) => timestamp - frameTimestamps[index]!);
 }
 
 export function bracket(frameTimestamps: number[], from: number, to: number): number[] {
@@ -35,12 +35,10 @@ export function frameMetrics(frameTimestamps: number[], frameIntervalMs: number)
     totalBlockingMs += blocking;
     framesSkipped += Math.max(0, Math.round(interval / frameIntervalMs) - 1);
   }
-  const framesRendered = frameTimestamps.length;
   return {
     maxBlockingMs,
     totalBlockingMs,
-    framesRendered,
+    framesRendered: frameTimestamps.length,
     framesSkipped,
-    framesExpected: framesRendered + framesSkipped,
   };
 }

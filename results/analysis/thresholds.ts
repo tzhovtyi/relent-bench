@@ -1,5 +1,3 @@
-export const SUPPORTED_SCHEMA_VERSION = 6;
-
 export const FRAME_INTERVAL_RANGE_SHARE = 0.1;
 
 export const DURATION_DIFFERENCE_SHARE = 0.02;

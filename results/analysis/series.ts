@@ -1,72 +1,65 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import type { Protocol } from '../../core/src/types';
-import { FRAME_INTERVAL_RANGE_SHARE, SUPPORTED_SCHEMA_VERSION } from './thresholds';
-
-const PROTOCOL_PATTERN = /^protocol-.+\.json$/;
-
-export interface Series {
-  directory: string;
-  runLabel: string;
-  protocols: Protocol[];
-}
+import { SCHEMA_VERSION } from '../../core/src/runner/protocol';
+import { FRAME_INTERVAL_RANGE_SHARE } from './thresholds';
 
 export function browserSignature(userAgent: string): string {
   return userAgent.replace(/(\d+)\.[\d.]+/g, '$1');
 }
 
-function requireIdentical(
-  protocols: Protocol[],
-  field: string,
-  read: (protocol: Protocol) => unknown,
-): void {
-  const first = JSON.stringify(read(protocols[0]!));
-  for (const protocol of protocols) {
-    const current = JSON.stringify(read(protocol));
-    if (current !== first) {
+function requireSame(field: string, values: { source: string; value: unknown }[]): void {
+  const first = values[0]!;
+  for (const current of values) {
+    if (JSON.stringify(current.value) !== JSON.stringify(first.value)) {
       throw new Error(
-        `protocols are not poolable: ${field} differs between ${protocols[0]!.runId} (${first}) and ${protocol.runId} (${current})`,
+        `not poolable: ${field} differs between ${first.source} (${JSON.stringify(first.value)}) and ${current.source} (${JSON.stringify(current.value)})`,
       );
     }
   }
 }
 
-function requireSameFrameInterval(protocols: Protocol[]): void {
-  const first = protocols[0]!.frameInterval.medianMs;
-  for (const protocol of protocols) {
-    const current = protocol.frameInterval.medianMs;
-    if (Math.abs(current - first) > FRAME_INTERVAL_RANGE_SHARE * first) {
-      throw new Error(
-        `protocols are not poolable: frame interval differs between ${protocols[0]!.runId} (${first.toFixed(2)} ms) and ${protocol.runId} (${current.toFixed(2)} ms)`,
-      );
-    }
-  }
-}
-
-export async function readSeries(directory: string): Promise<Series> {
-  const names = (await readdir(directory)).filter((name) => PROTOCOL_PATTERN.test(name)).sort();
+export async function readSeries(directory: string): Promise<Protocol[]> {
+  const names = (await readdir(directory)).filter((name) => /^protocol-.+\.json$/.test(name)).sort();
   if (names.length === 0) throw new Error(`no protocol files in ${directory}`);
   const protocols: Protocol[] = [];
   for (const name of names) {
-    protocols.push(JSON.parse(await readFile(join(directory, name), 'utf8')) as Protocol);
+    const protocol = JSON.parse(await readFile(join(directory, name), 'utf8')) as Protocol;
+    if (protocol.schemaVersion !== SCHEMA_VERSION) {
+      throw new Error(`${name} has schema version ${protocol.schemaVersion}, supported is ${SCHEMA_VERSION}`);
+    }
+    if (protocol.config.runLabel !== basename(directory)) {
+      throw new Error(`${name} has run label ${protocol.config.runLabel}, not the directory name`);
+    }
+    protocols.push(protocol);
   }
-  for (const protocol of protocols) {
-    if (protocol.schemaVersion !== SUPPORTED_SCHEMA_VERSION) {
+  const runs = protocols.map((protocol) => ({ source: protocol.runId, protocol }));
+  requireSame('mode', runs.map(({ source, protocol }) => ({ source, value: protocol.mode })));
+  requireSame(
+    'environment',
+    runs.map(({ source, protocol }) => ({
+      source,
+      value: { ...protocol.environment, userAgent: browserSignature(protocol.environment.userAgent) },
+    })),
+  );
+  const blocks = protocols.flatMap((protocol) =>
+    protocol.blocks.map((block) => ({ source: `${protocol.runId} ${block.scenarioId} ${block.executorId}`, block })),
+  );
+  for (const scenarioId of new Set(blocks.map(({ block }) => block.scenarioId))) {
+    requireSame(
+      `${scenarioId} volume and parameters`,
+      blocks
+        .filter(({ block }) => block.scenarioId === scenarioId)
+        .map(({ source, block }) => ({ source, value: [block.volume, block.parameters] })),
+    );
+  }
+  const firstFrameIntervalMs = blocks[0]!.block.frameInterval.medianMs;
+  for (const { source, block } of blocks) {
+    if (Math.abs(block.frameInterval.medianMs - firstFrameIntervalMs) > FRAME_INTERVAL_RANGE_SHARE * firstFrameIntervalMs) {
       throw new Error(
-        `protocol ${protocol.runId} has schema version ${protocol.schemaVersion}, supported is ${SUPPORTED_SCHEMA_VERSION}`,
+        `not poolable: frame interval of ${source} is ${block.frameInterval.medianMs.toFixed(2)} ms, the first block has ${firstFrameIntervalMs.toFixed(2)} ms`,
       );
     }
   }
-  requireIdentical(protocols, 'environment', (protocol) => ({
-    ...protocol.environment,
-    userAgent: browserSignature(protocol.environment.userAgent),
-  }));
-  requireSameFrameInterval(protocols);
-  const runLabel = protocols[0]!.config.runLabel;
-  if (runLabel !== basename(directory)) {
-    throw new Error(
-      `run label ${runLabel} does not match directory name ${basename(directory)}`,
-    );
-  }
-  return { directory, runLabel, protocols };
+  return protocols;
 }

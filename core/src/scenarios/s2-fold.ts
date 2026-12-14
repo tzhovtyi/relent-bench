@@ -1,4 +1,3 @@
-import { Form, ScenarioId } from '../types';
 import type { ExternalWait, Scenario } from '../types';
 import { mulberry32 } from '../determinism/random';
 import { hexWord } from '../determinism/digest';
@@ -10,10 +9,10 @@ export function makeValue(random: () => number): number {
   return (random() * WORD) >>> 0;
 }
 
-function makeInput(seed: number, volume: number): number[] {
+function makeInput(seed: number): number[] {
   const random = mulberry32(seed);
-  const values = new Array<number>(volume);
-  for (let index = 0; index < volume; index += 1) {
+  const values = new Array<number>(VOLUME);
+  for (let index = 0; index < VOLUME; index += 1) {
     values[index] = makeValue(random);
   }
   return values;
@@ -37,13 +36,11 @@ function* generator(values: number[]): Generator<ExternalWait, number, void> {
 }
 
 export const s2Fold: Scenario<number[], number> = {
-  id: ScenarioId.S2,
+  id: 'S2',
   volume: VOLUME,
   parameters: {},
   makeInput,
   hash: hexWord,
-  forms: {
-    [Form.Plain]: plain,
-    [Form.Generator]: generator,
-  },
+  plain,
+  generator,
 };

@@ -1,28 +1,21 @@
-import { Form, Level } from '../types';
+import { Level } from '../types';
 import type { Executor } from '../types';
+import { sleep } from '../sleep';
 
-declare const scheduler: { yield?: () => Promise<void> } | undefined;
+declare const scheduler: { yield?: () => Promise<void> };
 
-const priorityYield =
-  typeof scheduler === 'object' && typeof scheduler?.yield === 'function'
-    ? scheduler.yield.bind(scheduler)
-    : undefined;
-
-export const schedulerYieldAvailable = priorityYield !== undefined;
+export const schedulerYieldAvailable =
+  typeof scheduler === 'object' && typeof scheduler.yield === 'function';
 
 const BUDGET_MS = 4;
 const STEPS_PER_CLOCK_READ = 8;
 
-function budgetedExecutor(
-  mechanism: string,
-  yieldToMain: () => Promise<void>,
-): Executor<Form.Generator> {
+function budgetedExecutor(mechanism: string, yieldToMain: () => Promise<void>): Executor {
   return {
     id: `budget-${BUDGET_MS}ms-steps-${STEPS_PER_CLOCK_READ}-${mechanism}`,
     level: Level.Evaluated,
-    form: Form.Generator,
-    run: async (implementation, input) => {
-      const iterator = implementation(input);
+    run: async (scenario, input) => {
+      const iterator = scenario.generator(input);
       let deadline = performance.now() + BUDGET_MS;
       for (;;) {
         for (let index = 0; index < STEPS_PER_CLOCK_READ; index += 1) {
@@ -40,14 +33,8 @@ function budgetedExecutor(
 }
 
 export const budgetedPriorityYield = budgetedExecutor('yield', () => {
-  if (!priorityYield) throw new Error('scheduler.yield is unavailable');
-  return priorityYield();
+  if (!schedulerYieldAvailable) throw new Error('scheduler.yield is unavailable');
+  return scheduler.yield!();
 });
 
-export const budgetedTimeout = budgetedExecutor(
-  'timeout',
-  () =>
-    new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    }),
-);
+export const budgetedTimeout = budgetedExecutor('timeout', () => sleep(0));

@@ -5,8 +5,6 @@ from rendering frames, and for comparing methods of yielding the main thread.
 
 MVP.
 
-_[Русская версия ниже](#relent-bench-ru)._
-
 ## How to run
 
 ```
@@ -16,11 +14,38 @@ npm run dev      # on localhost:4173
 
 ## How to use
 
-Open the page, type a run label, press the button of the scenario to run and
-wait for the run to finish. A run takes several minutes. The label names a
-series of runs rather than a single one: with no driver, blocks are isolated by reloading the page by hand, so one
-series of measurements is usually several protocols. It becomes a path
-segment, so keep it to letters, digits, dots and dashes.
+There are two ways to run the matrix, and both execute the same measuring code.
+The page exposes one entry point that takes the configuration of a single block
+of repeats and returns that block measured; the driver calls it once per page
+load, and the page calls it in a loop.
+
+Under the driver:
+
+```
+npm run drive -- --label=<run-label>
+```
+
+It starts the development server, launches Chromium with a visible window, and
+runs one block per page load, reloading between blocks. `--scenario=S4` limits
+the run to one scenario or to a comma-separated list of them, all five by
+default; `--input-seed` and `--order-seed` override the seeds. Do not cover the
+browser window and do not let the machine sleep while the run is going: Chromium
+stops rendering a window it believes nobody is looking at, and the run then
+measures nothing. The driver aborts with a message when a baseline block renders
+far fewer frames than its duration allows, which is what that failure looks like.
+
+By hand: open the page, type a run label, press the button of the scenario to run
+and wait for the run to finish. A run takes several minutes. The whole matrix of
+one scenario then runs in a single page load, so its blocks are not isolated from
+each other unless the page is reloaded between them by hand, and one series of
+measurements is then several protocols. The label names the series rather than a
+single run. It becomes a path segment, so keep it to letters, digits, dots and
+dashes.
+
+The protocol records in `mode` which of the two produced it. The analysis refuses
+to pool a `page` protocol with a `driver` one in the same series: the driver
+isolates every block by a reload and a hand run does not, so their repeats are
+not homogeneous.
 
 When the dev server is running, the protocol is written to
 `results/raw/<label>/protocol-<run-id>.json` and is never overwritten; opening
@@ -29,7 +54,10 @@ the page in any other way downloads the same file instead, to be moved under
 sanity check, not as the analysis of the run.
 
 The protocol is a JSON document that holds the following metrics for every
-repeat, and, next to the repeats of every block, their median under `medians`:
+repeat, and, next to the repeats of every block, their median under `medians`.
+The frame interval and the load calibration sit in every block rather than once
+per protocol, because under the driver each block runs on a freshly loaded page
+and both numbers are measured on that page.
 
 ```ts
 interface FrameMetrics {
@@ -53,7 +81,7 @@ given by `defaultConfig` in `core/src/runner/run.ts`.
 
 ## How blocking time is measured
 
-The frame budget is not a constant in the code. Before the matrix starts,
+The frame budget is not a constant in the code. Before every block,
 `probeFrameInterval` (`core/src/measure/frame-interval.ts`) requests 61
 consecutive frames on an otherwise idle page, converts the timestamps into 60
 intervals and takes their median as the frame interval `T`. A median is used
@@ -87,71 +115,22 @@ Each repeat is then measured against this `T`. The relevant code is
    within the gap and were not rendered. `framesExpected` equals
    `framesRendered + framesSkipped` by construction.
 
+The background load is calibrated against the same `T` before every block.
+`calibrateLoad` searches upward from 10 000 iterations in 5 % steps for the
+smallest count whose timing reaches 30 % of `T`, and throws rather than returning
+an approximation when it overshoots the tolerance or exhausts its steps. It
+searches upward instead of stepping by the measured ratio because `busyLoop`
+becomes about twelve times faster after its first call: a search that converges
+in two or three samples measures the interpreted loop and picks a count that then
+occupies 3.6 % of a frame rather than 30 %, which is what the earlier
+ratio-driven search did. Measured directly in the load handler, the count the old
+search chose took 0.1-0.3 ms per frame against the 2.6 ms it was calibrated to,
+and the count the upward search chooses takes 2.4-2.6 ms.
+
 The protocol stores these values without further processing. Neither subtraction
 of the background load measured at level 0 nor normalisation against the
 `reference` level is applied here; both belong to `results/analysis/`, so that a
 change of formula does not require the matrix to be run again.
-
-## How results are aggregated
-
-The protocol holds raw per-repeat metrics and the median of each metric per
-block; the load correction, the ratios, the intervals and the verdicts are
-computed afterwards by `results/analysis/`, which reads a series directory and
-never writes into it apart from its own summary:
-
-```
-npm run analyze -- results/raw/<label>          # tables to stdout
-npm run analyze -- results/raw/<label> --json   # the aggregate itself
-```
-
-Both forms write `results/raw/<label>/summary.json`. The aggregate is
-self-contained — it carries the configuration, the calibration, the measured
-frame interval, the environment and the list of pooled runs — so that a table
-quoted elsewhere can be checked against one file.
-
-Before pooling repeats from several protocols, the series is checked for
-homogeneity: schema version, configuration apart from the order seed and the
-list of scenarios, browser signature (version numbers truncated to their major
-part) and the measured frame interval `T`, which may differ by no more than the
-share allowed for its own interquartile range. Pooling runs recorded at 60 and
-at 120 Hz would scale every frame metric and would not show up in any single
-number of the aggregate, so a mismatch aborts the analysis and names the field
-that differs. The list of scenarios is left out of that check because the matrix
-is split into independent runs per scenario: every scenario is aggregated over
-the protocols that contain it, with its own calibration and its own level 0, and
-repeats of different scenarios are never pooled.
-
-For every metric the aggregate reports the number of repeats, the median, the
-quartiles, the extremes and a percentile bootstrap interval of the median, along
-with the median of each pooled run separately so that drift between runs stays
-visible. Means and standard deviations are not reported: the blocking metrics
-have a heavy right tail, and a garbage collection pause moves the mean while
-leaving the median in place. The bootstrap is driven by `mulberry32` from a
-fixed seed, so re-running the analysis reproduces the intervals exactly. The
-medians stored in the protocol are not read back: the median of a pooled series
-is not a function of the medians of its runs.
-
-Two quantities are derived per repeat rather than per median, since the interval
-is built from the distribution: the load correction `r0 * durationMs / T`,
-subtracted from `totalBlockingMs`, where `r0` is the median blocking per frame
-of the level 0 block of the same scenario; and the share of skipped frames. The
-ratio to `reference` is a ratio of medians, with its interval obtained by
-resampling both blocks inside each bootstrap iteration.
-
-Each variant is then compared with `reference` by the threshold rule: the
-difference counts as meaningful when the two median intervals are disjoint and
-the difference of the medians exceeds an extra threshold — 2 % of the median
-duration of `reference` for the total time, and the greater of the level 0 noise
-floor and `T` for the blocking metrics. The rule is not transitive, so pairs for
-which it does not hold are reported without a verdict rather than ordered.
-
-Blocks whose hash does not reproduce the hash obtained by `reference` on the
-same input seed are marked `excluded` and left out of the tables, but are not
-removed from the protocol. Run quality — the interquartile range of the frame
-interval against 10 % of `T`, and the measured load share against the
-calibration tolerance — is printed with its thresholds and verdicts, but no
-series is discarded automatically: that decision belongs to the author and is
-argued in the text.
 
 ## How to add your own executor
 
@@ -196,20 +175,22 @@ execution and yields through `scheduler.yield` or `setTimeout`, whereas
 
 ## What's next
 
-- **Scenarios S1, S3, S4 and S5.** At present a single scenario is implemented,
-  a table filter with a fold over groups. Further scenarios are added in
-  `core/src/scenarios/index.ts` and require no changes to the rest of the code.
+- **The load drifts above its target during a block.** With the calibrated count
+  the load handler takes 2.4-2.6 ms on the first frames, matching the 30 % of `T`
+  it was calibrated to, but its median over 120 frames is 3.4 ms, or 41 %. The
+  protocol records the share measured at calibration time, so the drift does not
+  show up in it.
 - **Choice of the load level.**
-- **Driver.** A separate `driver/` layer built on Playwright, responsible for
-  startup, reloading between blocks, CPU throttling and input injection. Until it
-  exists, input response latency cannot be measured, since an event originating
-  in page code waits on the same blocked thread and always gives zero, and
-  configurations differing by single milliseconds cannot be distinguished.
-- **User interface, low priority.**
+- **Input response latency.** The driver does not inject events yet. Until it
+  does, the metric cannot be collected, since an event originating in page code
+  waits on the same blocked thread and always gives zero, and configurations
+  differing by single milliseconds cannot be distinguished.
+- **Forced garbage collection between repeats** and the launch flags that permit
+  it, so that a full collection inside a measured window stops being
+  indistinguishable from blocking.
+- **CPU throttling, and runs in Firefox and WebKit** under the same driver.
 
 ---
-
-<a id="relent-bench-ru"></a>
 
 # relent-bench (RU)
 
@@ -227,12 +208,39 @@ npm run dev      # на localhost:4173
 
 ## Как пользоваться
 
-Открыть страницу, ввести метку прогона, нажать кнопку нужного сценария и
-дождаться конца прогона. Прогон занимает несколько минут. Метка именует серию
-прогонов, а не отдельный прогон: без драйвера изоляция блоков выполняется перезагрузкой страницы вручную,
-поэтому одна серия измерений обычно складывается из нескольких протоколов. Метка
-служит элементом пути, поэтому в ней допустимы только буквы, цифры, точки и
-дефисы.
+Матрицу можно снять двумя способами, и оба исполняют один и тот же измерительный
+код. Страница предоставляет единственную точку входа, принимающую конфигурацию
+одного блока повторов и возвращающую этот блок измеренным; драйвер вызывает ее по
+одному разу на загрузку страницы, а страница — в цикле.
+
+Под драйвером:
+
+```
+npm run drive -- --label=<метка>
+```
+
+Он поднимает сервер разработки, запускает Chromium с видимым окном и выполняет по
+одному блоку на загрузку страницы, перезагружая ее между блоками. `--scenario=S4`
+ограничивает прогон одним сценарием или их перечнем через запятую, по умолчанию
+берутся все пять; `--input-seed` и `--order-seed` переопределяют зерна. Пока
+прогон идет, окно браузера нельзя закрывать другими окнами, а машину — усыплять:
+Chromium прекращает отрисовку окна, в которое, по его мнению, никто не смотрит, и
+прогон тогда ничего не измеряет. Драйвер прерывается с сообщением, если блок
+уровня 0 отрисовал заметно меньше кадров, чем позволяет его длительность, — так
+эта неисправность и выглядит.
+
+Вручную: открыть страницу, ввести метку прогона, нажать кнопку нужного сценария и
+дождаться конца прогона. Прогон занимает несколько минут. Вся матрица одного
+сценария выполняется тогда за одну загрузку страницы, то есть ее блоки не
+изолированы друг от друга, пока страница не перезагружена между ними вручную, и
+одна серия измерений складывается из нескольких протоколов. Метка именует серию,
+а не отдельный прогон. Метка служит элементом пути, поэтому в ней допустимы
+только буквы, цифры, точки и дефисы.
+
+Протокол фиксирует в поле `mode`, каким из двух способов он получен. Агрегация
+отказывается объединять в одну серию протоколы `page` и `driver`: драйвер
+изолирует каждый блок перезагрузкой, а ручной прогон — нет, поэтому их повторы
+неоднородны.
 
 При запущенном сервере разработки протокол записывается в
 `results/raw/<метка>/protocol-<идентификатор>.json` и никогда не перезаписывается;
@@ -241,7 +249,10 @@ npm run dev      # на localhost:4173
 повторам как проверку осмысленности, а не как анализ прогона.
 
 Протокол — документ в формате JSON, содержащий следующие метрики по каждому
-повтору, а рядом с повторами каждого блока — их медиану в поле `medians`:
+повтору, а рядом с повторами каждого блока — их медиану в поле `medians`.
+Интервал кадра и калибровка нагрузки лежат в каждом блоке, а не единожды в
+протоколе: под драйвером каждый блок выполняется на свежезагруженной странице, и
+оба числа измерены именно на ней.
 
 ```ts
 interface FrameMetrics {
@@ -264,7 +275,7 @@ interface FrameMetrics {
 
 ## Как измеряется время блокирования
 
-Бюджет кадра не задан в коде константой. Перед началом матрицы
+Бюджет кадра не задан в коде константой. Перед каждым блоком
 `probeFrameInterval` (`core/src/measure/frame-interval.ts`) запрашивает 61 кадр
 подряд на простаивающей странице, переводит метки времени в 60 интервалов и
 берет их медиану как интервал кадра `T`. Медиана используется вместо среднего
@@ -298,70 +309,22 @@ interface FrameMetrics {
    уложившихся в промежуток и не отрисованных. `framesExpected` по построению
    равно `framesRendered + framesSkipped`.
 
+Фоновая нагрузка калибруется по тому же `T` перед каждым блоком. `calibrateLoad`
+ищет снизу, от 10 000 итераций шагом 5 %, наименьшее число итераций, замер
+которого достигает 30 % от `T`, и бросает ошибку, а не возвращает приближение,
+если допуск превышен или шаги исчерпаны. Поиск ведется снизу, а не шагом по
+измеренному отношению, потому что `busyLoop` после первого вызова становится
+примерно в двенадцать раз быстрее: поиск, сходящийся за два-три замера, замеряет
+интерпретируемый цикл и выбирает число итераций, которое затем занимает 3,6 %
+кадра вместо 30 %, — именно так вел себя прежний поиск по отношению. По прямому
+замеру в обработчике нагрузки число, выбранное прежним поиском, занимало 0,1—0,3
+мс на кадр против 2,6 мс, на которые оно калибровалось, а число, выбираемое
+поиском снизу, занимает 2,4—2,6 мс.
+
 Протокол сохраняет эти значения без дальнейшей обработки. Ни вычитание фоновой
 нагрузки, измеренной на уровне 0, ни нормировка на уровень `reference` здесь не
 выполняются; и то и другое относится к `results/analysis/`, чтобы правка формулы
 не требовала повторного прогона матрицы.
-
-## Как агрегируются результаты
-
-Протокол содержит сырые метрики по каждому повтору и медиану каждой величины по
-блоку; поправка на нагрузку, отношения, интервалы и вердикты считаются после
-прогона кодом `results/analysis/`, который читает каталог серии и не пишет в
-него ничего, кроме собственного агрегата:
-
-```
-npm run analyze -- results/raw/<метка>          # таблицы в стандартный вывод
-npm run analyze -- results/raw/<метка> --json   # сам агрегат
-```
-
-Обе формы записывают `results/raw/<метка>/summary.json`. Агрегат
-самодостаточен — он несет конфигурацию, калибровку, измеренный интервал кадра,
-среду и перечень объединенных прогонов, — поэтому вынесенная куда-либо таблица
-проверяется по одному файлу.
-
-Перед объединением повторов из нескольких протоколов серия проверяется на
-однородность: версия схемы, конфигурация кроме зерна рандомизации порядка и
-перечня сценариев, подпись браузера (номера версий усечены до старшей части) и
-измеренный интервал кадра `T`, расхождение которого не должно превышать доли,
-допустимой для его же межквартильного размаха. Объединение прогонов, записанных
-при 60 и при 120 Гц, кратно исказило бы все кадровые метрики и не обнаружилось
-бы ни по одному отдельному числу агрегата, поэтому расхождение прерывает анализ
-с указанием разошедшегося поля. Перечень сценариев из сверки исключен, поскольку
-матрица разбивается на независимые прогоны по сценариям: каждый сценарий
-агрегируется по тем протоколам, которые его содержат, со своей калибровкой и
-своим уровнем 0, а повторы разных сценариев между собой не объединяются.
-
-По каждой метрике агрегат приводит число повторов, медиану, квартили, крайние
-значения и перцентильный интервал медианы, полученный бутстрэпом, а также
-медиану каждого объединенного прогона в отдельности, чтобы дрейф между
-прогонами оставался виден. Среднее и среднеквадратичное отклонение не
-приводятся: у метрик блокирования тяжелый правый хвост, и пауза сборки мусора
-смещает среднее, оставляя медиану на месте. Бутстрэп порождается `mulberry32` от
-фиксированного зерна, поэтому повторный запуск анализа воспроизводит интервалы в
-точности. Записанные в протокол медианы при этом не читаются: медиана
-объединенной серии не выражается через медианы ее прогонов.
-
-Две величины выводятся по каждому повтору, а не по медиане, поскольку интервал
-строится по распределению: поправка на нагрузку `r0 * durationMs / T`,
-вычитаемая из `totalBlockingMs`, где `r0` — медианное блокирование на кадр в
-блоке уровня 0 того же сценария; и доля пропущенных кадров. Отношение к
-`reference` есть отношение медиан, а его интервал получается ресэмплированием
-обоих блоков внутри каждой итерации бутстрэпа.
-
-Затем каждый вариант сопоставляется с `reference` по пороговому правилу:
-различие считается содержательным, когда интервалы медиан не пересекаются и
-разность медиан превышает дополнительный порог — 2 % от медианного времени
-`reference` для общего времени и наибольшее из шумового порога уровня 0 и `T`
-для метрик блокирования. Правило нетранзитивно, поэтому пары, для которых оно не
-выполняется, приводятся без вердикта, а не упорядочиваются.
-
-Блоки, чей хеш не воспроизводит хеш, полученный `reference` на том же зерне
-входа, помечаются `excluded` и в таблицы не включаются, но из протокола не
-удаляются. Пригодность прогона — межквартильный размах интервала кадра против
-10 % от `T` и измеренная доля нагрузки против допуска калибровки — печатается с
-порогами и вердиктами, но ни одна серия не отбраковывается автоматически: это
-решение принадлежит автору и обосновывается в тексте.
 
 ## Как добавить своего исполнителя
 
@@ -407,13 +370,18 @@ export const myExecutor: Executor<Form.Generator> = {
 
 ## Что дальше
 
-- **Сценарии S1, S3, S4 и S5.** Сейчас реализован один сценарий, фильтр по
-  таблице со сверткой по группам. Остальные добавляются в
-  `core/src/scenarios/index.ts` и не требуют изменений в остальном коде.
+- **Нагрузка уходит выше цели в течение блока.** С выбранным числом итераций
+  обработчик нагрузки занимает 2,4—2,6 мс на первых кадрах, то есть ровно те 30 %
+  от `T`, на которые калибровался, но его медиана по 120 кадрам составляет 3,4 мс,
+  или 41 %. В протокол попадает доля, измеренная в момент калибровки, поэтому
+  этого расхождения в нем не видно.
 - **Выбор уровня нагрузки.**
-- **Драйвер.** Отдельный слой `driver/` на Playwright, отвечающий за запуск,
-  перезагрузку между блоками, троттлинг процессора и инъекцию ввода. Пока его
-  нет, задержка реакции на ввод не измеряется, так как событие из кода страницы
-  ждет тот же заблокированный поток и всегда дает ноль, а конфигурации,
-  отличающиеся единицами миллисекунд, неразличимы.
+- **Задержка реакции на ввод.** Драйвер пока не порождает события. Пока он их не
+  порождает, метрика не собирается, так как событие из кода страницы ждет тот же
+  заблокированный поток и всегда дает ноль, а конфигурации, отличающиеся
+  единицами миллисекунд, неразличимы.
+- **Принудительная сборка мусора между повторами** и флаги запуска, ее
+  открывающие, чтобы полная сборка внутри измеряемого окна перестала быть
+  неотличимой от блокирования.
+- **Троттлинг процессора и прогоны в Firefox и WebKit** тем же драйвером.
 - **Пользовательский интерфейс, низкий приоритет.**

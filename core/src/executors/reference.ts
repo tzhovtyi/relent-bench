@@ -1,9 +1,8 @@
-import { Form, Level } from '../types';
+import { Level } from '../types';
 import type { Executor } from '../types';
 
-export const reference: Executor<Form.Plain> = {
+export const reference: Executor = {
   id: 'reference',
   level: Level.Reference,
-  form: Form.Plain,
-  run: async (implementation, input) => implementation(input),
+  run: async (scenario, input) => scenario.plain(input),
 };

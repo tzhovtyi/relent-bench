@@ -1,36 +1,16 @@
-export enum Form {
-  Plain = 'plain',
-  Generator = 'generator',
-}
-
 export type ExternalWait = Promise<void> | undefined;
 
-export interface ScenarioForms<Input, Result> {
-  [Form.Plain]: (input: Input) => Result | Promise<Result>;
-  [Form.Generator]: (input: Input) => Generator<ExternalWait, Result, void>;
-}
-
-export type Implementation<CodeForm extends Form, Input, Result> = ScenarioForms<
-  Input,
-  Result
->[CodeForm];
-
-export enum ScenarioId {
-  S1 = 'S1',
-  S2 = 'S2',
-  S3 = 'S3',
-  S4 = 'S4',
-  S5 = 'S5',
-}
-
 export interface Scenario<Input, Result> {
-  id: ScenarioId;
+  id: string;
   volume: number;
   parameters: Record<string, number>;
-  makeInput(seed: number, volume: number): Input;
+  makeInput(seed: number): Input;
   hash(result: Result): string;
-  forms: ScenarioForms<Input, Result>;
+  plain(input: Input): Result | Promise<Result>;
+  generator(input: Input): Generator<ExternalWait, Result, void>;
 }
+
+export type AnyScenario = Scenario<any, any>;
 
 export enum Level {
   Baseline = 0,
@@ -40,25 +20,15 @@ export enum Level {
   Evaluated = 4,
 }
 
-export type ScenarioLevel = Exclude<Level, Level.Baseline>;
-
-export interface Executor<CodeForm extends Form> {
+export interface Executor {
   id: string;
-  level: ScenarioLevel;
-  form: CodeForm;
-  run<Input, Result>(
-    implementation: Implementation<CodeForm, Input, Result>,
-    input: Input,
-  ): Promise<Result>;
+  level: Level;
+  run<Input, Result>(scenario: Scenario<Input, Result>, input: Input): Promise<Result>;
 }
-
-export type AnyScenario = Scenario<any, any>;
-
-export type AnyExecutor = Executor<any>;
 
 export interface RunConfig {
   runLabel: string;
-  scenarioIds: ScenarioId[];
+  scenarioIds: string[];
   executorIds: string[];
   inputSeed: number;
   orderSeed: number;
@@ -67,7 +37,6 @@ export interface RunConfig {
 export interface FrameIntervalProbe {
   medianMs: number;
   interquartileRangeMs: number;
-  samples: number;
 }
 
 export interface Calibration {
@@ -75,48 +44,37 @@ export interface Calibration {
   measuredFrameShare: number;
 }
 
+export interface BlockConditions {
+  frameInterval: FrameIntervalProbe;
+  calibration: Calibration;
+}
+
 export interface FrameMetrics {
   maxBlockingMs: number;
   totalBlockingMs: number;
   framesRendered: number;
   framesSkipped: number;
-  framesExpected: number;
 }
 
-export interface RepeatMetrics extends FrameMetrics {
+export interface Repeat extends FrameMetrics {
   durationMs: number;
+  hash?: string;
 }
 
-export type BaselineRepeat = RepeatMetrics;
-
-export interface ScenarioRepeat extends RepeatMetrics {
-  hash: string;
-}
-
-export enum BlockKind {
-  Baseline = 'baseline',
-  Scenario = 'scenario',
-}
-
-export interface BaselineBlock {
-  kind: BlockKind.Baseline;
-  scenarioId: ScenarioId;
-  medians: RepeatMetrics;
-  repeats: BaselineRepeat[];
-}
-
-export interface ScenarioBlock {
-  kind: BlockKind.Scenario;
-  scenarioId: ScenarioId;
+export interface BlockSpec {
+  scenarioId: string;
   executorId: string;
-  level: ScenarioLevel;
+  inputSeed: number;
+}
+
+export interface Block extends BlockConditions {
+  scenarioId: string;
+  executorId: string;
+  level: Level;
   volume: number;
   parameters: Record<string, number>;
-  medians: RepeatMetrics;
-  repeats: ScenarioRepeat[];
+  repeats: Repeat[];
 }
-
-export type Block = BaselineBlock | ScenarioBlock;
 
 export interface Environment {
   userAgent: string;
@@ -128,9 +86,8 @@ export interface Protocol {
   schemaVersion: number;
   runId: string;
   startedAt: string;
+  mode: 'page' | 'driver';
   config: RunConfig;
   environment: Environment;
-  frameInterval: FrameIntervalProbe;
-  calibration: Calibration;
   blocks: Block[];
 }

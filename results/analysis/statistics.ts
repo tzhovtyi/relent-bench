@@ -1,4 +1,4 @@
-import { quantile } from '../../core/src/measure/metrics';
+import { median, quantile } from '../../core/src/measure/metrics';
 import { mulberry32 } from '../../core/src/determinism/random';
 import { BOOTSTRAP_RESAMPLES, BOOTSTRAP_SEED, CONFIDENCE_LEVEL } from './thresholds';
 
@@ -7,55 +7,38 @@ export interface Interval {
   high: number;
 }
 
-export interface Distribution {
-  repeats: number;
+export interface Estimate {
   median: number;
-  medianInterval: Interval;
+  interval: Interval;
 }
 
 export function disjoint(left: Interval, right: Interval): boolean {
   return left.high < right.low || right.high < left.low;
 }
 
-function resample(values: number[], random: () => number): number[] {
-  const drawn = new Array<number>(values.length);
-  for (let index = 0; index < values.length; index += 1) {
-    drawn[index] = values[Math.floor(random() * values.length)]!;
-  }
-  return drawn;
+function resampledMedian(values: number[], random: () => number): number {
+  return median(values.map(() => values[Math.floor(random() * values.length)]!));
 }
 
-function percentileInterval(resampled: number[]): Interval {
+function bootstrapInterval(statistic: (random: () => number) => number): Interval {
+  const random = mulberry32(BOOTSTRAP_SEED);
+  const samples = Array.from({ length: BOOTSTRAP_RESAMPLES }, () => statistic(random));
   const tail = (1 - CONFIDENCE_LEVEL) / 2;
+  return { low: quantile(samples, tail), high: quantile(samples, 1 - tail) };
+}
+
+export function estimateMedian(values: number[]): Estimate {
   return {
-    low: quantile(resampled, tail),
-    high: quantile(resampled, 1 - tail),
+    median: median(values),
+    interval: bootstrapInterval((random) => resampledMedian(values, random)),
   };
 }
 
-export function bootstrapMedianInterval(values: number[]): Interval {
-  const random = mulberry32(BOOTSTRAP_SEED);
-  const medians = new Array<number>(BOOTSTRAP_RESAMPLES);
-  for (let index = 0; index < BOOTSTRAP_RESAMPLES; index += 1) {
-    medians[index] = quantile(resample(values, random), 0.5);
-  }
-  return percentileInterval(medians);
-}
-
-export function bootstrapRatioInterval(numerator: number[], denominator: number[]): Interval {
-  const random = mulberry32(BOOTSTRAP_SEED);
-  const ratios = new Array<number>(BOOTSTRAP_RESAMPLES);
-  for (let index = 0; index < BOOTSTRAP_RESAMPLES; index += 1) {
-    ratios[index] =
-      quantile(resample(numerator, random), 0.5) / quantile(resample(denominator, random), 0.5);
-  }
-  return percentileInterval(ratios);
-}
-
-export function describe(values: number[]): Distribution {
+export function estimateRatio(numerator: number[], denominator: number[]): Estimate {
   return {
-    repeats: values.length,
-    median: quantile(values, 0.5),
-    medianInterval: bootstrapMedianInterval(values),
+    median: median(numerator) / median(denominator),
+    interval: bootstrapInterval(
+      (random) => resampledMedian(numerator, random) / resampledMedian(denominator, random),
+    ),
   };
 }

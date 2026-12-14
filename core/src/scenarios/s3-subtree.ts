@@ -1,4 +1,3 @@
-import { Form, ScenarioId } from '../types';
 import type { ExternalWait, Scenario } from '../types';
 import { mulberry32 } from '../determinism/random';
 import { hexWord } from '../determinism/digest';
@@ -13,23 +12,6 @@ const WORD = 2 ** 32;
 const BRANCHING_FACTOR = 4;
 const DEPTH = 10;
 const VOLUME = (BRANCHING_FACTOR ** (DEPTH + 1) - 1) / (BRANCHING_FACTOR - 1);
-
-function depthForNodeCount(nodeCount: number): number {
-  let depth = 0;
-  let levelSize = 1;
-  let total = 1;
-  while (total < nodeCount) {
-    levelSize *= BRANCHING_FACTOR;
-    total += levelSize;
-    depth += 1;
-  }
-  if (total !== nodeCount) {
-    throw new Error(
-      `volume ${nodeCount} is not the node count of a complete tree of branching factor ${BRANCHING_FACTOR}`,
-    );
-  }
-  return depth;
-}
 
 function makeSubtree(
   parent: TreeNode | null,
@@ -48,8 +30,8 @@ function makeSubtree(
   return node;
 }
 
-function makeInput(seed: number, volume: number): TreeNode {
-  return makeSubtree(null, depthForNodeCount(volume), mulberry32(seed));
+function makeInput(seed: number): TreeNode {
+  return makeSubtree(null, DEPTH, mulberry32(seed));
 }
 
 function plain(root: TreeNode): number {
@@ -82,13 +64,11 @@ function* generator(root: TreeNode): Generator<ExternalWait, number, void> {
 }
 
 export const s3Subtree: Scenario<TreeNode, number> = {
-  id: ScenarioId.S3,
+  id: 'S3',
   volume: VOLUME,
   parameters: { branchingFactor: BRANCHING_FACTOR, depth: DEPTH },
   makeInput,
   hash: hexWord,
-  forms: {
-    [Form.Plain]: plain,
-    [Form.Generator]: generator,
-  },
+  plain,
+  generator,
 };

@@ -1,4 +1,3 @@
-import { Form, ScenarioId } from '../types';
 import type { ExternalWait, Scenario } from '../types';
 import { mulberry32 } from '../determinism/random';
 import { checksum32 } from '../determinism/digest';
@@ -14,10 +13,10 @@ const CLOSE = ')';
 const OPEN_PROBABILITY = 0.5;
 const VOLUME = 6_000_000;
 
-function makeInput(seed: number, volume: number): string {
+function makeInput(seed: number): string {
   const random = mulberry32(seed);
-  const symbols = new Array<string>(volume);
-  for (let index = 0; index < volume; index += 1) {
+  const symbols = new Array<string>(VOLUME);
+  for (let index = 0; index < VOLUME; index += 1) {
     symbols[index] = random() < OPEN_PROBABILITY ? OPEN : CLOSE;
   }
   return symbols.join('');
@@ -65,13 +64,11 @@ function* pairFields(pairs: BracketPair[]): Generator<number> {
 }
 
 export const s1Brackets: Scenario<string, BracketPair[]> = {
-  id: ScenarioId.S1,
+  id: 'S1',
   volume: VOLUME,
   parameters: {},
   makeInput,
   hash: (pairs) => checksum32(pairFields(pairs)),
-  forms: {
-    [Form.Plain]: plain,
-    [Form.Generator]: generator,
-  },
+  plain,
+  generator,
 };
